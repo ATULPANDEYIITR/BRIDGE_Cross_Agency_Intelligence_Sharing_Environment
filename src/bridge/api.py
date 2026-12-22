@@ -20,7 +20,9 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     app = FastAPI(
         title="BRIDGE Cross-Agency Intelligence Sharing Environment",
         version=__version__,
-        description="A controlled reference API for purpose-bound, audited intelligence sharing between authorized agencies.",
+        description=(
+            "A controlled reference API for purpose-bound, audited intelligence sharing between authorized agencies."
+        ),
         docs_url="/docs",
         redoc_url=None,
     )
@@ -51,7 +53,10 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         return ReportRead(**record)
 
     @app.get("/api/v1/reports", response_model=list[ReportRead], tags=["Intelligence"])
-    def list_reports(limit: int = Query(default=50, ge=1, le=100), principal: Principal = Depends(principal_dependency)) -> list[ReportRead]:
+    def list_reports(
+        limit: int = Query(default=50, ge=1, le=100),
+        principal: Principal = Depends(principal_dependency),
+    ) -> list[ReportRead]:
         records = store.list_reports(limit, principal.agency_id, principal.clearance)
         store.audit(principal.agency_id, "report.list", None, "allowed")
         return [ReportRead(**record) for record in records]
@@ -69,7 +74,10 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         return ReportRead(**record)
 
     @app.get("/api/v1/audit", tags=["Governance"])
-    def read_audit(limit: int = Query(default=100, ge=1, le=500), principal: Principal = Depends(principal_dependency)) -> list[dict[str, str | None]]:
+    def read_audit(
+        limit: int = Query(default=100, ge=1, le=500),
+        principal: Principal = Depends(principal_dependency),
+    ) -> list[dict[str, str | None]]:
         if principal.clearance != "SECRET":
             store.audit(principal.agency_id, "audit.read", None, "denied_clearance")
             raise HTTPException(status_code=403, detail="SECRET clearance is required for audit access")

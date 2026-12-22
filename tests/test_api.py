@@ -124,7 +124,11 @@ def test_oversized_request_is_rejected(tmp_path, credentials):
 
 
 def test_validation_rejects_duplicate_agencies(client):
-    response = client.post("/api/v1/reports", json=payload(allowed_agencies=["agency-alpha", "agency-alpha"]), headers=headers())
+    response = client.post(
+        "/api/v1/reports",
+        json=payload(allowed_agencies=["agency-alpha", "agency-alpha"]),
+        headers=headers(),
+    )
     assert response.status_code == 422
 
 

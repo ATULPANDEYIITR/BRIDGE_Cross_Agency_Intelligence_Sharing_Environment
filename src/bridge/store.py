@@ -1,11 +1,11 @@
 """Small SQLite persistence layer with parameterized SQL."""
 from __future__ import annotations
 
-import json
-import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import json
 from pathlib import Path
+import sqlite3
 from typing import Any
 
 
@@ -75,10 +75,12 @@ class Store:
             "created_at": created_at,
         }
         with self.session() as db:
-            db.execute("""INSERT INTO reports
+            db.execute(
+                """INSERT INTO reports
                 (id,title,summary,category,classification,source_agency,allowed_agencies,purpose,created_at)
                 VALUES (:id,:title,:summary,:category,:classification,:source_agency,:allowed_agencies,:purpose,:created_at)""",
-                values)
+                values,
+            )
         return self._decode_report(values)
 
     @staticmethod
