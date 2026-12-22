@@ -1,10 +1,9 @@
-"""
-BRIDGE_Cross_Agency_Intelligence_Sharing_Environment
-"""
+"""Run the BRIDGE API with Uvicorn."""
+import uvicorn
 
-def main():
-    print("Project initialized successfully.")
+from bridge.api import create_app
 
+app = create_app()
 
 if __name__ == "__main__":
-    main()
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=False)
