@@ -1,4 +1,4 @@
-from tests.conftest import headers, credentials as fixture_credentials
+from tests.conftest import headers
 
 
 def payload(**overrides):
