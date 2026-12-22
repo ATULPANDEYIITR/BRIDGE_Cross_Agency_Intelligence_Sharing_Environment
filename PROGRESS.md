@@ -2,32 +2,38 @@
 
 ## Current status
 
-The initial reference implementation, automated tests, CI workflow, and project documentation have been committed to the default branch. Twelve tests, Python compilation, editable installation without isolated build dependencies, and an API health/OpenAPI smoke test passed in the available Python runtime.
+The reference API is implemented and the baseline GitHub Actions workflow passed on Python 3.11, 3.12, and 3.13. The current work hardens request handling, fixes a report-list pagination correctness issue, and expands CI to include linting and package builds. The expanded workflow is pending after this commit.
 
 ## Completed
 
-- Verified repository read access and GitHub push permission.
+- Verified repository read access and GitHub push permission for the connected account.
 - Confirmed `main` as the default branch.
-- Created `backup-before-agent` from the original `main` commit.
-- Inspected the original README, Python entry point, dependency file, tests, root tree, recent commits, issues, and pull requests.
-- Replaced the placeholder with an API for agency-authenticated, purpose-declared intelligence reports.
-- Added classification and recipient-agency enforcement, audit logging, SQLite persistence, request validation, and automated tests.
-- Added setup/configuration documentation, CI, `.env.example`, `.gitignore`, and `PLAN.md`.
-- Executed 12 automated tests successfully.
-- Executed Python compilation and an API health/OpenAPI smoke test successfully.
-- Installed the project in editable mode with `--no-build-isolation` using the already available build tools.
+- Confirmed the original `main` commit was `3be7fd4c9e84ceb7b69a3368cfbfc37c85da3101`.
+- Confirmed the `backup-before-agent` branch now preserves that exact commit.
+- Inspected the README, plan, progress log, configuration, CI workflow, source files, tests, root tree, recent commit history, Actions runs, issues, and pull requests.
+- Confirmed there are no open issues or pull requests.
+- Confirmed the baseline CI completed successfully for Python 3.11, 3.12, and 3.13; the Python 3.13 log reports 13 passing tests.
+- Added a bounded ASGI request-body size guard for both Content-Length and streamed request bodies.
+- Added validated `BRIDGE_MAX_REQUEST_BYTES` configuration.
+- Fixed report-list filtering so agency scope and classification checks happen before SQL pagination.
+- Added audit events for report-list requests, including requests returning no visible records.
+- Added regression tests for filtered pagination and oversized request bodies.
+- Configured explicit setuptools discovery for the `src` layout.
+- Expanded CI to run Ruff, pytest, and source/wheel builds.
+- Updated README, CHANGELOG, PLAN, PROGRESS, `.env.example`, and `.gitignore`.
 
 ## Decisions and limitations
 
-- A backup branch was created because the available GitHub connection does not expose tag creation. The requested `backup-before-agent` tag is not created.
-- Repository changes are committed through GitHub's Git data API, not a local clone. The local working copy used for tests was assembled from the implementation sources; fresh-clone verification from GitHub remains pending.
-- The standard isolated editable-install attempt could not download build dependencies because this runtime has no package-index network access. Editable installation succeeded with `--no-build-isolation`.
-- The GitHub Actions workflow is committed, but no workflow run was returned for the pushed commit at verification time.
-- The application is a synthetic-data reference implementation. It is not certified for classified, regulated, or live law-enforcement data.
-- Production identity federation, secrets management, PostgreSQL, encryption/key lifecycle, retention policy, external security review, and deployment credentials remain deployment-specific.
+- The requested `backup-before-agent` Git tag could not be created because the connected GitHub operations do not expose tag creation. The backup branch with the same name preserves the starting commit instead.
+- The GitHub connector supports remote Git object creation and branch updates, but does not provide a local authenticated clone. A direct local clone attempt failed because this execution environment could not resolve `github.com`.
+- The baseline tests and CI are verified from GitHub Actions. Local fresh-clone verification remains pending because of the network restriction.
+- No deployment configuration or credentials were present. No cloud resources or paid services were provisioned.
+- This is a synthetic-data reference implementation, not a certified government or law-enforcement information system. Production identity federation, managed secrets, PostgreSQL, encryption/key lifecycle, tamper-evident audit storage, rate limiting, retention controls, disaster recovery, and independent security assessment remain deployment-specific requirements.
 
 ## Next steps
 
-1. Verify GitHub Actions after GitHub schedules the workflow.
-2. Complete fresh-clone verification when a local Git environment is available.
-3. Add a production identity provider and managed database only after the target operating environment and approved security controls are defined.
+1. Verify the expanded Python 3.11, 3.12, and 3.13 GitHub Actions runs.
+2. Fix any lint, test, or build issues reported by CI and push a stable correction.
+3. Complete fresh-clone installation/build/test verification when a Git-enabled network environment is available.
+4. Create the requested Git tag if a tag-capable GitHub operation becomes available.
+5. Do not use real sensitive agency data until a separately approved production security architecture is implemented and assessed.

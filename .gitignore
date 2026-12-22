@@ -7,16 +7,21 @@ Thumbs.db
 # Python
 __pycache__/
 *.py[cod]
+*.egg
 *.egg-info/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.hypothesis/
+.tox/
+.nox/
 .coverage
 htmlcov/
 .venv/
 venv/
 build/
 dist/
+pip-wheel-metadata/
 
 # Secrets and local configuration
 .env

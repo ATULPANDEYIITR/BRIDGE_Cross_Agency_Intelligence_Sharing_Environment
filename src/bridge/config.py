@@ -39,9 +39,18 @@ class Settings:
                 if clearance not in {"RESTRICTED", "CONFIDENTIAL", "SECRET"}:
                     raise ValueError(f"Invalid clearance for agency {agency}")
                 credentials[agency] = AgencyCredential(key=key, clearance=clearance)
+
+        try:
+            max_request_bytes = int(os.getenv("BRIDGE_MAX_REQUEST_BYTES", "32768"))
+        except ValueError as exc:
+            raise ValueError("BRIDGE_MAX_REQUEST_BYTES must be an integer") from exc
+        if not 1_024 <= max_request_bytes <= 10_485_760:
+            raise ValueError("BRIDGE_MAX_REQUEST_BYTES must be between 1024 and 10485760")
+
         return cls(
             database_path=os.getenv("BRIDGE_DATABASE_PATH", "./data/bridge.sqlite3"),
             agency_credentials=credentials,
+            max_request_bytes=max_request_bytes,
         )
 
     def ensure_database_directory(self) -> None:

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Enforced a configurable request-body size limit for both declared and streamed HTTP bodies.
+- Fixed report-list pagination so agency and classification filters apply before the result limit.
+- Recorded report-list access events even when an agency has no visible reports.
+- Added regression coverage for filtered pagination and oversized request handling.
+- Extended CI to run Ruff linting, the test suite, and source/wheel builds.
+- Configured explicit setuptools package discovery for the `src` layout.
+
 ## 1.0.0 - 2026-12-22
 
 - Replaced the project initialization stub with a FastAPI reference service.

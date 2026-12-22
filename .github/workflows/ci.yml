@@ -26,5 +26,9 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: python -m pip install -e ".[test]"
+      - name: Lint
+        run: python -m ruff check .
       - name: Run tests
         run: python -m pytest
+      - name: Build source and wheel distributions
+        run: python -m build

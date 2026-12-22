@@ -1,6 +1,6 @@
 # BRIDGE: Cross-Agency Intelligence Sharing Environment
 
-BRIDGE is a Python reference API for controlled information exchange between separately administered agencies. It demonstrates agency authentication, explicit recipient scopes, classification clearance, purpose declaration, and access auditing. The repository uses synthetic training records only.
+BRIDGE is a Python reference API for controlled information exchange between separately administered agencies. It demonstrates agency authentication, explicit recipient scopes, classification clearance, purpose declaration, access auditing, and bounded request handling. The repository uses synthetic training records only.
 
 > **Safety and deployment boundary:** This is a development reference implementation, not a certified government or law-enforcement information system. Do not store classified, personal, operational, or otherwise sensitive real-world information in it. Production use requires an approved security architecture, independent assessment, federated identity, managed secrets, encryption, retention controls, and an operational authorization process.
 
@@ -11,8 +11,10 @@ BRIDGE is a Python reference API for controlled information exchange between sep
 - Explicit list of agencies permitted to receive each report.
 - Purpose declaration on every report.
 - Access checks on report listing and retrieval.
-- Audit events for allowed and denied actions.
+- Audit events for allowed and denied actions, including empty report-list requests.
 - SQLite persistence with parameterized SQL.
+- List filtering by recipient agency and clearance before pagination.
+- Request-body size enforcement for declared and streamed HTTP bodies.
 - Validated API models and rejection of unknown request fields.
 - OpenAPI documentation and a health endpoint.
 
@@ -49,6 +51,7 @@ Example PowerShell configuration:
 
 ```powershell
 $env:BRIDGE_DATABASE_PATH = ".\data\bridge.sqlite3"
+$env:BRIDGE_MAX_REQUEST_BYTES = "32768"
 $env:BRIDGE_AGENCY_CREDENTIALS = '{"agency-alpha":{"key":"replace-with-a-unique-random-key-123456","clearance":"SECRET"},"agency-beta":{"key":"replace-with-another-random-key-123456","clearance":"CONFIDENTIAL"}}'
 ```
 
@@ -89,34 +92,40 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/reports" -Headers $headers
 | GET | `/api/v1/reports/{report_id}` | Retrieve one report if scope and clearance allow |
 | GET | `/api/v1/audit` | Read audit events; requires `SECRET` clearance |
 
-A report is visible only when the requesting agency is listed in `allowed_agencies` and its clearance is at least the report classification. A denied or unknown report read returns `404` to reduce resource-existence disclosure.
+A report is visible only when the requesting agency is listed in `allowed_agencies` and its clearance is at least the report classification. Visibility is applied before the list limit, so inaccessible newer records cannot displace older visible records. A denied or unknown report read returns `404` to reduce resource-existence disclosure.
 
 ## Configuration
 
 | Variable | Default | Description |
 |---|---|---|
 | `BRIDGE_DATABASE_PATH` | `./data/bridge.sqlite3` | SQLite database file path |
+| `BRIDGE_MAX_REQUEST_BYTES` | `32768` | Maximum HTTP request-body size, from 1 KiB to 10 MiB |
 | `BRIDGE_AGENCY_CREDENTIALS` | Empty | JSON object mapping agency IDs to `{ "key", "clearance" }` |
 
-The service refuses unknown agency credentials and keys shorter than 24 characters. Configure credentials through a secrets manager in production. Never commit `.env` or real credentials.
+The service refuses unknown agency credentials and keys shorter than 24 characters. Configure credentials through a secrets manager in production. Never commit `.env` or real credentials. Request bodies exceeding the configured size limit receive `413`; the middleware checks both the declared content length and actual streamed bytes.
 
 ## Architecture
 
 - `main.py`: Uvicorn entry point.
 - `src/bridge/api.py`: FastAPI routes and application factory.
 - `src/bridge/config.py`: environment configuration and credential parsing.
+- `src/bridge/middleware.py`: bounded HTTP request-body handling.
 - `src/bridge/security.py`: agency authentication and classification policy.
 - `src/bridge/schemas.py`: request and response validation.
-- `src/bridge/store.py`: SQLite persistence and audit events.
+- `src/bridge/store.py`: SQLite persistence, policy-filtered report listing, and audit events.
 - `tests/`: API and policy regression tests.
 
-## Tests
+## Tests and quality checks
+
+Run the same checks used by GitHub Actions:
 
 ```bash
+python -m ruff check .
 python -m pytest
+python -m build
 ```
 
-The test suite covers health, report creation, authorized and unauthorized access, classification enforcement, missing and invalid credentials, request validation, sharing-scope validation, audit access, and bounded pagination.
+The test suite covers health, report creation, authorized and unauthorized access, classification enforcement, missing and invalid credentials, request validation, sharing-scope validation, audit access, filtered pagination, bounded request bodies, and bounded list limits.
 
 ## Deployment guidance
 
@@ -129,6 +138,7 @@ No cloud deployment is configured by this repository. No paid services or extern
 - **401 Unauthorized:** Check that both agency headers are present and match an agency in `BRIDGE_AGENCY_CREDENTIALS`.
 - **403 Forbidden on creation:** The source agency must be included in `allowed_agencies`, and its clearance must meet the requested classification.
 - **404 on report retrieval:** The report may not exist, may not be shared with the agency, or may exceed its clearance.
+- **413 Request Entity Too Large:** Increase `BRIDGE_MAX_REQUEST_BYTES` within the documented 1 KiB to 10 MiB range, or reduce the request body.
 - **422 Unprocessable Entity:** Check required fields, length limits, classification values, duplicate agency IDs, and unknown fields.
 - **Database cannot be opened:** Confirm the process can write to the parent directory configured by `BRIDGE_DATABASE_PATH`.
 - **No credentials configured:** Set `BRIDGE_AGENCY_CREDENTIALS` before using `/api/v1` endpoints.

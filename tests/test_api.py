@@ -70,10 +70,57 @@ def test_audit_access_requires_secret_clearance(client):
 
 def test_list_only_returns_records_within_scope_and_clearance(client):
     client.post("/api/v1/reports", json=payload(), headers=headers())
-    client.post("/api/v1/reports", json=payload(title="Restricted training note", classification="RESTRICTED"), headers=headers())
+    client.post(
+        "/api/v1/reports",
+        json=payload(title="Restricted training note", classification="RESTRICTED"),
+        headers=headers(),
+    )
     response = client.get("/api/v1/reports", headers=headers("agency-gamma"))
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_list_filters_before_applying_page_limit(client):
+    shared = client.post("/api/v1/reports", json=payload(), headers=headers())
+    private = client.post(
+        "/api/v1/reports",
+        json=payload(title="Private agency note", allowed_agencies=["agency-alpha"]),
+        headers=headers(),
+    )
+    assert shared.status_code == private.status_code == 201
+
+    response = client.get("/api/v1/reports?limit=1", headers=headers("agency-beta"))
+    assert response.status_code == 200
+    assert [record["id"] for record in response.json()] == [shared.json()["id"]]
+
+
+def test_report_list_attempt_is_audited_even_when_no_records_are_visible(client):
+    response = client.get("/api/v1/reports", headers=headers("agency-gamma"))
+    assert response.status_code == 200
+    assert response.json() == []
+
+    audit = client.get("/api/v1/audit", headers=headers())
+    assert audit.status_code == 200
+    assert any(
+        event["agency_id"] == "agency-gamma" and event["action"] == "report.list"
+        for event in audit.json()
+    )
+
+
+def test_oversized_request_is_rejected(tmp_path, credentials):
+    from fastapi.testclient import TestClient
+
+    from bridge.api import create_app
+    from bridge.config import Settings
+
+    settings = Settings(str(tmp_path / "limited.sqlite3"), credentials, max_request_bytes=128)
+    limited_client = TestClient(create_app(settings))
+    response = limited_client.post(
+        "/api/v1/reports",
+        json=payload(summary="x" * 500),
+        headers=headers(),
+    )
+    assert response.status_code == 413
 
 
 def test_validation_rejects_duplicate_agencies(client):

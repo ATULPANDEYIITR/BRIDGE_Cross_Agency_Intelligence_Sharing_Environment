@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 
 from . import __version__
 from .config import Settings
+from .middleware import RequestSizeLimitMiddleware
 from .schemas import HealthRead, ReportCreate, ReportRead
 from .security import Principal, authenticate, can_access
 from .store import Store
@@ -23,6 +24,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         docs_url="/docs",
         redoc_url=None,
     )
+    app.add_middleware(RequestSizeLimitMiddleware, max_request_bytes=settings.max_request_bytes)
     app.state.settings = settings
     app.state.store = store
 
@@ -50,13 +52,9 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
 
     @app.get("/api/v1/reports", response_model=list[ReportRead], tags=["Intelligence"])
     def list_reports(limit: int = Query(default=50, ge=1, le=100), principal: Principal = Depends(principal_dependency)) -> list[ReportRead]:
-        visible = []
-        for record in store.list_reports(limit):
-            allowed = can_access(principal, record["classification"], record["allowed_agencies"])
-            store.audit(principal.agency_id, "report.list", record["id"], "allowed" if allowed else "denied")
-            if allowed:
-                visible.append(ReportRead(**record))
-        return visible
+        records = store.list_reports(limit, principal.agency_id, principal.clearance)
+        store.audit(principal.agency_id, "report.list", None, "allowed")
+        return [ReportRead(**record) for record in records]
 
     @app.get("/api/v1/reports/{report_id}", response_model=ReportRead, tags=["Intelligence"])
     def get_report(report_id: str, principal: Principal = Depends(principal_dependency)) -> ReportRead:
