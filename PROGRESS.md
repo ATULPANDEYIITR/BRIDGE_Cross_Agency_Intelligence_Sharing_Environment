@@ -2,38 +2,42 @@
 
 ## Current status
 
-The reference API is implemented and the baseline GitHub Actions workflow passed on Python 3.11, 3.12, and 3.13. The current work hardens request handling, fixes a report-list pagination correctness issue, and expands CI to include linting and package builds. The expanded workflow is pending after this commit.
+The reference API hardening and CI improvements are committed to `main`. GitHub Actions run [51085780380](https://github.com/ATULPANDEYIITR/BRIDGE_Cross_Agency_Intelligence_Sharing_Environment/actions/runs/51085780380) completed successfully on Python 3.11, 3.12, and 3.13. Every matrix job installed the project, passed Ruff, passed all 16 tests, started Uvicorn and verified the live `/health` endpoint, and built both source and wheel distributions.
+
+Current verified application commit: `026e010e5fa56ea520de717eb88dc99c69365966`.
 
 ## Completed
 
 - Verified repository read access and GitHub push permission for the connected account.
 - Confirmed `main` as the default branch.
-- Confirmed the original `main` commit was `3be7fd4c9e84ceb7b69a3368cfbfc37c85da3101`.
-- Confirmed the `backup-before-agent` branch now preserves that exact commit.
-- Inspected the README, plan, progress log, configuration, CI workflow, source files, tests, root tree, recent commit history, Actions runs, issues, and pull requests.
-- Confirmed there are no open issues or pull requests.
-- Confirmed the baseline CI completed successfully for Python 3.11, 3.12, and 3.13; the Python 3.13 log reports 13 passing tests.
-- Added a bounded ASGI request-body size guard for both Content-Length and streamed request bodies.
-- Added validated `BRIDGE_MAX_REQUEST_BYTES` configuration.
-- Fixed report-list filtering so agency scope and classification checks happen before SQL pagination.
-- Added audit events for report-list requests, including requests returning no visible records.
-- Added regression tests for filtered pagination and oversized request bodies.
-- Configured explicit setuptools discovery for the `src` layout.
-- Expanded CI to run Ruff, pytest, and source/wheel builds.
+- Preserved the starting state on `backup-before-agent`, pointing to original commit `3be7fd4c9e84ceb7b69a3368cfbfc37c85da3101`.
+- Inspected the README, implementation plan, progress log, configuration, CI workflow, source files, tests, repository tree, recent commit history, Actions runs, issues, and pull requests.
+- Confirmed there were no open issues or pull requests at assessment time.
+- Confirmed baseline CI passed on Python 3.11, 3.12, and 3.13; it had 13 tests.
+- Added a bounded ASGI request-body guard that checks declared and streamed request sizes.
+- Added validated `BRIDGE_MAX_REQUEST_BYTES` configuration, defaulting to 32 KiB and bounded to 1 KiB–10 MiB.
+- Fixed report-list pagination so recipient-agency and classification filtering happens before the SQL page limit.
+- Added audit events for report-list requests, including requests with no visible reports.
+- Added regression tests for filtered pagination and oversized requests; replaced the placeholder entry-point test with a real application import check.
+- Expanded the automated suite to 16 tests.
+- Configured explicit setuptools package discovery for the `src` layout.
+- Extended CI to run Ruff, pytest, a live Uvicorn HTTP health check, and source/wheel builds on Python 3.11, 3.12, and 3.13.
+- Updated GitHub Actions to maintained releases: checkout `v7.0.1` and setup-python `v7.1.0`.
+- Verified all three jobs passed in run [51085780380](https://github.com/ATULPANDEYIITR/BRIDGE_Cross_Agency_Intelligence_Sharing_Environment/actions/runs/51085780380).
 - Updated README, CHANGELOG, PLAN, PROGRESS, `.env.example`, and `.gitignore`.
 
 ## Decisions and limitations
 
-- The requested `backup-before-agent` Git tag could not be created because the connected GitHub operations do not expose tag creation. The backup branch with the same name preserves the starting commit instead.
-- The GitHub connector supports remote Git object creation and branch updates, but does not provide a local authenticated clone. A direct local clone attempt failed because this execution environment could not resolve `github.com`.
-- The baseline tests and CI are verified from GitHub Actions. Local fresh-clone verification remains pending because of the network restriction.
-- No deployment configuration or credentials were present. No cloud resources or paid services were provisioned.
-- This is a synthetic-data reference implementation, not a certified government or law-enforcement information system. Production identity federation, managed secrets, PostgreSQL, encryption/key lifecycle, tamper-evident audit storage, rate limiting, retention controls, disaster recovery, and independent security assessment remain deployment-specific requirements.
+- The requested `backup-before-agent` Git tag could not be created because the connected GitHub operations do not expose tag creation. The branch with the same name preserves the exact starting commit instead. No release tag was created.
+- Direct pushes to `main` succeeded. Changes were committed using the GitHub Git data API with fast-forward branch updates; no force-push or history rewrite was used.
+- A direct local clone attempt failed because this execution environment could not resolve `github.com`. The GitHub Actions jobs use clean checkouts and completed installation, lint, test, live-server, and build verification. A separate local clone remains unverified.
+- The test run reports one non-failing Starlette/httpx deprecation warning from the test client dependency. It does not affect test or build results.
+- No deployment configuration or deployment credentials were present. No cloud resources, paid services, or external infrastructure were provisioned; there is no live deployment URL.
+- No real credentials were found in the inspected current configuration and source files; example and test credentials are placeholders.
+- This is a synthetic-data reference implementation, not a certified government or law-enforcement information system. Production identity federation, managed secrets, PostgreSQL, encryption/key lifecycle, tamper-evident audit storage, rate limiting, retention controls, disaster recovery, authorization, and independent security assessment remain deployment-specific requirements.
 
 ## Next steps
 
-1. Verify the expanded Python 3.11, 3.12, and 3.13 GitHub Actions runs.
-2. Fix any lint, test, or build issues reported by CI and push a stable correction.
-3. Complete fresh-clone installation/build/test verification when a Git-enabled network environment is available.
-4. Create the requested Git tag if a tag-capable GitHub operation becomes available.
-5. Do not use real sensitive agency data until a separately approved production security architecture is implemented and assessed.
+1. Complete a separate local fresh-clone verification when a Git-enabled network environment is available.
+2. Create the requested backup tag if a tag-capable GitHub operation becomes available.
+3. Do not use real sensitive agency data until a separately approved production security architecture is implemented and independently assessed.
