@@ -17,7 +17,7 @@ BRIDGE is a reference environment for controlled intelligence sharing between se
 - [x] Enforce a configurable upper bound on streamed and declared request bodies.
 - [x] Document setup, API use, configuration, architecture, and limitations.
 - [x] Add CI for supported Python versions.
-- [x] Add linting, automated tests, and source/wheel build checks to CI.
+- [x] Add linting, automated tests, a live Uvicorn health check, and source/wheel build checks to CI.
 - [ ] Verify the expanded GitHub Actions workflow after push.
 - [ ] Complete fresh-clone verification in a separate local environment.
 - [ ] Integrate production identity, key management, database, monitoring, and independent security review before real-world deployment.

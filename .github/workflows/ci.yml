@@ -30,5 +30,31 @@ jobs:
         run: python -m ruff check .
       - name: Run tests
         run: python -m pytest
+      - name: Smoke-test running API
+        env:
+          BRIDGE_DATABASE_PATH: ${{ runner.temp }}/bridge-ci.sqlite3
+        run: |
+          python -m uvicorn main:app --host 127.0.0.1 --port 8765 --log-level warning &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import json
+          import time
+          from urllib.error import URLError
+          from urllib.request import urlopen
+
+          for attempt in range(30):
+              try:
+                  with urlopen("http://127.0.0.1:8765/health", timeout=1) as response:
+                      payload = json.loads(response.read())
+                      if response.status != 200 or payload.get("status") != "ok":
+                          raise SystemExit(f"Unexpected health response: {payload}")
+                      print("Uvicorn health endpoint passed.")
+                      break
+              except (URLError, TimeoutError, ConnectionError):
+                  if attempt == 29:
+                      raise SystemExit("Uvicorn health endpoint did not become ready.")
+                  time.sleep(0.25)
+          PY
       - name: Build source and wheel distributions
         run: python -m build

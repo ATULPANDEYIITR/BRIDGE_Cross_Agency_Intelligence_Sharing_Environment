@@ -125,7 +125,7 @@ python -m pytest
 python -m build
 ```
 
-The test suite covers health, report creation, authorized and unauthorized access, classification enforcement, missing and invalid credentials, request validation, sharing-scope validation, audit access, filtered pagination, bounded request bodies, and bounded list limits.
+The test suite covers health, report creation, authorized and unauthorized access, classification enforcement, missing and invalid credentials, request validation, sharing-scope validation, audit access, filtered pagination, bounded request bodies, and bounded list limits. GitHub Actions also starts Uvicorn and checks the live `/health` endpoint on each supported Python version.
 
 ## Deployment guidance
 
