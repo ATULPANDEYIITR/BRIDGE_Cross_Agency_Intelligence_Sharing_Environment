@@ -45,12 +45,16 @@ class Settings:
                 raise ValueError("BRIDGE_AGENCY_CREDENTIALS must not contain more than 100 agencies")
             for agency, item in payload.items():
                 if not isinstance(agency, str) or not is_valid_agency_id(agency):
-                    raise ValueError("Agency identifiers must use 1-80 letters, digits, dots, underscores, colons, or hyphens")
+                    raise ValueError(
+                        "Agency identifiers must use 1-80 letters, digits, dots, underscores, colons, or hyphens"
+                    )
                 if not isinstance(item, dict) or set(item) != {"key", "clearance"}:
                     raise ValueError(f"Credential for {agency} must contain only key and clearance")
                 key, clearance = item["key"], item["clearance"]
                 if not isinstance(key, str) or len(key) < 24 or key != key.strip():
-                    raise ValueError(f"Credential for {agency} must contain a non-whitespace key of at least 24 characters")
+                    raise ValueError(
+                        f"Credential for {agency} must contain a non-whitespace key of at least 24 characters"
+                    )
                 if not isinstance(clearance, str) or clearance not in CLEARANCES:
                     raise ValueError(f"Invalid clearance for agency {agency}")
                 credentials[agency] = AgencyCredential(key=key, clearance=clearance)
