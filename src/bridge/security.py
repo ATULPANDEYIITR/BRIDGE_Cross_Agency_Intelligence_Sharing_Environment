@@ -4,7 +4,7 @@ from __future__ import annotations
 import hmac
 from dataclasses import dataclass
 
-from fastapi import Header, HTTPException, status
+from fastapi import HTTPException, status
 
 from .config import AgencyCredential, Settings
 
@@ -31,11 +31,3 @@ def can_access(principal: Principal, classification: str, allowed_agencies: list
         principal.agency_id in allowed_agencies
         and CLEARANCE_RANK[principal.clearance] >= CLEARANCE_RANK[classification]
     )
-
-
-def get_principal(
-    settings: Settings,
-    x_agency_id: str | None = Header(default=None),
-    x_agency_key: str | None = Header(default=None),
-) -> Principal:
-    return authenticate(settings, x_agency_id, x_agency_key)
