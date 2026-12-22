@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .config import is_valid_agency_id
+
 Classification = Literal["RESTRICTED", "CONFIDENTIAL", "SECRET"]
 
 
@@ -29,8 +31,8 @@ class ReportCreate(BaseModel):
     @classmethod
     def validate_agencies(cls, values: list[str]) -> list[str]:
         normalized = [value.strip() for value in values]
-        if any(not value or len(value) > 80 for value in normalized):
-            raise ValueError("Agency identifiers must contain 1 to 80 characters")
+        if any(not is_valid_agency_id(value) for value in normalized):
+            raise ValueError("Agency identifiers must use 1-80 letters, digits, dots, underscores, colons, or hyphens")
         if len(set(normalized)) != len(normalized):
             raise ValueError("Agency identifiers must be unique")
         return normalized

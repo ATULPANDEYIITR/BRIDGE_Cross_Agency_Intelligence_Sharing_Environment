@@ -63,9 +63,16 @@ class Store:
                 );
                 CREATE INDEX IF NOT EXISTS idx_reports_created ON reports(created_at);
                 CREATE INDEX IF NOT EXISTS idx_audit_resource ON audit_events(resource_id);
+                CREATE INDEX IF NOT EXISTS idx_audit_agency_id ON audit_events(agency_id, id DESC);
             """)
 
+    def ping(self) -> None:
+        """Raise a SQLite error when the persistence layer is unavailable."""
+        with self.session() as db:
+            db.execute("SELECT 1").fetchone()
+
     def create_report(self, report_id: str, payload: dict[str, Any], source_agency: str) -> dict[str, Any]:
+        """Persist the report and its successful creation audit event atomically."""
         created_at = datetime.now(timezone.utc).isoformat()
         values = {
             **payload,
@@ -84,6 +91,7 @@ class Store:
                 )""",
                 values,
             )
+            self._insert_audit(db, source_agency, "report.create", report_id, "allowed")
         return self._decode_report(values)
 
     @staticmethod
@@ -120,17 +128,29 @@ class Store:
             """, (agency_id, clearance_rank, limit)).fetchall()
         return [self._decode_report(row) for row in rows]
 
+    @staticmethod
+    def _insert_audit(
+        db: sqlite3.Connection,
+        agency_id: str,
+        action: str,
+        resource_id: str | None,
+        outcome: str,
+    ) -> None:
+        db.execute(
+            "INSERT INTO audit_events (occurred_at,agency_id,action,resource_id,outcome) VALUES (?,?,?,?,?)",
+            (datetime.now(timezone.utc).isoformat(), agency_id, action, resource_id, outcome),
+        )
+
     def audit(self, agency_id: str, action: str, resource_id: str | None, outcome: str) -> None:
         with self.session() as db:
-            db.execute(
-                "INSERT INTO audit_events (occurred_at,agency_id,action,resource_id,outcome) VALUES (?,?,?,?,?)",
-                (datetime.now(timezone.utc).isoformat(), agency_id, action, resource_id, outcome),
-            )
+            self._insert_audit(db, agency_id, action, resource_id, outcome)
 
-    def audit_events(self, limit: int = 100) -> list[dict[str, Any]]:
+    def audit_events(self, agency_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        """Return audit events belonging only to the requesting agency."""
         with self.session() as db:
             rows = db.execute(
-                "SELECT occurred_at,agency_id,action,resource_id,outcome FROM audit_events ORDER BY id DESC LIMIT ?",
-                (limit,),
+                """SELECT occurred_at,agency_id,action,resource_id,outcome
+                FROM audit_events WHERE agency_id = ? ORDER BY id DESC LIMIT ?""",
+                (agency_id, limit),
             ).fetchall()
         return [dict(row) for row in rows]

@@ -1,6 +1,7 @@
 """BRIDGE API application factory."""
 from __future__ import annotations
 
+import sqlite3
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
@@ -38,6 +39,16 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
 
     @app.get("/health", response_model=HealthRead, tags=["Operations"])
     def health() -> HealthRead:
+        """Liveness endpoint; it does not depend on database availability."""
+        return HealthRead(status="ok", service="bridge-api", version=__version__)
+
+    @app.get("/ready", response_model=HealthRead, tags=["Operations"])
+    def readiness() -> HealthRead:
+        """Readiness endpoint that confirms the configured database is reachable."""
+        try:
+            store.ping()
+        except sqlite3.Error as exc:
+            raise HTTPException(status_code=503, detail="Database unavailable") from exc
         return HealthRead(status="ok", service="bridge-api", version=__version__)
 
     @app.post("/api/v1/reports", response_model=ReportRead, status_code=status.HTTP_201_CREATED, tags=["Intelligence"])
@@ -49,7 +60,6 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             store.audit(principal.agency_id, "report.create", None, "denied_clearance")
             raise HTTPException(status_code=403, detail="Agency clearance is insufficient")
         record = store.create_report(str(uuid4()), payload.model_dump(), principal.agency_id)
-        store.audit(principal.agency_id, "report.create", record["id"], "allowed")
         return ReportRead(**record)
 
     @app.get("/api/v1/reports", response_model=list[ReportRead], tags=["Intelligence"])
@@ -82,6 +92,6 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             store.audit(principal.agency_id, "audit.read", None, "denied_clearance")
             raise HTTPException(status_code=403, detail="SECRET clearance is required for audit access")
         store.audit(principal.agency_id, "audit.read", None, "allowed")
-        return store.audit_events(limit)
+        return store.audit_events(principal.agency_id, limit)
 
     return app

@@ -1,4 +1,4 @@
-from tests.conftest import headers
+from tests.conftest import headers, credentials as fixture_credentials
 
 
 def payload(**overrides):
@@ -20,6 +20,24 @@ def test_health_is_public(client):
     assert response.json()["status"] == "ok"
 
 
+def test_readiness_checks_database(client):
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_readiness_returns_503_when_database_is_unavailable(client, monkeypatch):
+    import sqlite3
+
+    def fail_ping():
+        raise sqlite3.OperationalError("synthetic database outage")
+
+    monkeypatch.setattr(client.app.state.store, "ping", fail_ping)
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Database unavailable"
+
+
 def test_create_and_read_authorized_report(client):
     created = client.post("/api/v1/reports", json=payload(), headers=headers())
     assert created.status_code == 201
@@ -27,6 +45,18 @@ def test_create_and_read_authorized_report(client):
     read = client.get(f"/api/v1/reports/{report_id}", headers=headers("agency-beta"))
     assert read.status_code == 200
     assert read.json()["source_agency"] == "agency-alpha"
+
+
+def test_successful_report_creation_is_audited(client):
+    created = client.post("/api/v1/reports", json=payload(), headers=headers())
+    assert created.status_code == 201
+    events = client.app.state.store.audit_events("agency-alpha")
+    assert any(
+        event["action"] == "report.create"
+        and event["resource_id"] == created.json()["id"]
+        and event["outcome"] == "allowed"
+        for event in events
+    )
 
 
 def test_unauthorized_agency_cannot_read_report(client):
@@ -68,6 +98,34 @@ def test_audit_access_requires_secret_clearance(client):
     assert client.get("/api/v1/audit", headers=headers("agency-alpha")).status_code == 200
 
 
+def test_audit_endpoint_only_returns_requesting_agency_events(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from bridge.api import create_app
+    from bridge.config import AgencyCredential, Settings
+
+    credentials = {
+        "agency-alpha": AgencyCredential("alpha-isolated-audit-key-012345", "SECRET"),
+        "agency-beta": AgencyCredential("beta-isolated-audit-key-0123456", "SECRET"),
+    }
+    app = create_app(Settings(str(tmp_path / "audit-isolation.sqlite3"), credentials))
+    client = TestClient(app)
+    app.state.store.audit("agency-beta", "report.read", "synthetic-beta-id", "allowed")
+    app.state.store.audit("agency-alpha", "report.read", "synthetic-alpha-id", "allowed")
+
+    response = client.get(
+        "/api/v1/audit",
+        headers={
+            "X-Agency-ID": "agency-alpha",
+            "X-Agency-Key": "alpha-isolated-audit-key-012345",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()
+    assert all(event["agency_id"] == "agency-alpha" for event in response.json())
+    assert not any(event["resource_id"] == "synthetic-beta-id" for event in response.json())
+
+
 def test_list_only_returns_records_within_scope_and_clearance(client):
     client.post("/api/v1/reports", json=payload(), headers=headers())
     client.post(
@@ -99,12 +157,8 @@ def test_report_list_attempt_is_audited_even_when_no_records_are_visible(client)
     assert response.status_code == 200
     assert response.json() == []
 
-    audit = client.get("/api/v1/audit", headers=headers())
-    assert audit.status_code == 200
-    assert any(
-        event["agency_id"] == "agency-gamma" and event["action"] == "report.list"
-        for event in audit.json()
-    )
+    events = client.app.state.store.audit_events("agency-gamma")
+    assert any(event["action"] == "report.list" for event in events)
 
 
 def test_oversized_request_is_rejected(tmp_path, credentials):
@@ -127,6 +181,15 @@ def test_validation_rejects_duplicate_agencies(client):
     response = client.post(
         "/api/v1/reports",
         json=payload(allowed_agencies=["agency-alpha", "agency-alpha"]),
+        headers=headers(),
+    )
+    assert response.status_code == 422
+
+
+def test_validation_rejects_invalid_agency_identifiers(client):
+    response = client.post(
+        "/api/v1/reports",
+        json=payload(allowed_agencies=["agency alpha"]),
         headers=headers(),
     )
     assert response.status_code == 422
