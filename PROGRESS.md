@@ -4,7 +4,7 @@
 
 The reference API hardening and CI improvements are committed to `main`. GitHub Actions run [51085780380](https://github.com/ATULPANDEYIITR/BRIDGE_Cross_Agency_Intelligence_Sharing_Environment/actions/runs/51085780380) completed successfully on Python 3.11, 3.12, and 3.13. Every matrix job installed the project, passed Ruff, passed all 16 tests, started Uvicorn and verified the live `/health` endpoint, and built both source and wheel distributions.
 
-Current verified application commit: `026e010e5fa56ea520de717eb88dc99c69365966`.
+Current verified application baseline before the governance hardening: `026e010e5fa56ea520de717eb88dc99c69365966`. Governance hardening is committed in `2cfdac4d599bef2710493a25097cc8d4508ee1dd`; GitHub Actions verified 31 tests on Python 3.11, 3.12, and 3.13.
 
 ## Completed
 
@@ -18,6 +18,12 @@ Current verified application commit: `026e010e5fa56ea520de717eb88dc99c69365966`.
 - Added validated `BRIDGE_MAX_REQUEST_BYTES` configuration, defaulting to 32 KiB and bounded to 1 KiB–10 MiB.
 - Fixed report-list pagination so recipient-agency and classification filtering happens before the SQL page limit.
 - Added audit events for report-list requests, including requests with no visible reports.
+- Restricted audit endpoint responses to the authenticated agency's events; `SECRET` clearance no longer reveals another agency's audit activity.
+- Made report insertion and the successful `report.create` audit event atomic; added a database-trigger regression test that proves rollback when audit insertion fails.
+- Hardened environment configuration parsing against non-string clearances, malformed agency IDs, whitespace-padded keys, extra credential properties, oversized credential JSON, excessive agency counts, and invalid database paths.
+- Added agency identifier format validation to incoming report-sharing scopes.
+- Added `/ready` to verify database availability independently of `/health`.
+- Expanded the suite to 31 tests; all three Python versions passed the complete baseline workflow on governance commit `2cfdac4`.
 - Added regression tests for filtered pagination and oversized requests; replaced the placeholder entry-point test with a real application import check.
 - Expanded the automated suite to 16 tests.
 - Configured explicit setuptools package discovery for the `src` layout.
@@ -38,6 +44,7 @@ Current verified application commit: `026e010e5fa56ea520de717eb88dc99c69365966`.
 
 ## Next steps
 
-1. Complete a separate local fresh-clone verification when a Git-enabled network environment is available.
-2. Create the requested backup tag if a tag-capable GitHub operation becomes available.
-3. Do not use real sensitive agency data until a separately approved production security architecture is implemented and independently assessed.
+1. Add dependency vulnerability and static security scans to the CI workflow, then resolve any findings.
+2. Complete a separate local fresh-clone verification when a Git-enabled network environment is available.
+3. Create the requested backup tag if a tag-capable GitHub operation becomes available.
+4. Do not use real sensitive agency data until a separately approved production security architecture is implemented and independently assessed.

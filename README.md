@@ -11,12 +11,13 @@ BRIDGE is a Python reference API for controlled information exchange between sep
 - Explicit list of agencies permitted to receive each report.
 - Purpose declaration on every report.
 - Access checks on report listing and retrieval.
-- Audit events for allowed and denied actions, including empty report-list requests.
+- Agency-scoped audit events for allowed and denied actions, including empty report-list requests.
+- Atomic persistence of each new report and its successful creation audit event.
 - SQLite persistence with parameterized SQL.
 - List filtering by recipient agency and clearance before pagination.
 - Request-body size enforcement for declared and streamed HTTP bodies.
 - Validated API models and rejection of unknown request fields.
-- OpenAPI documentation and a health endpoint.
+- Separate liveness (`/health`) and database-readiness (`/ready`) endpoints.
 
 ## Requirements
 
@@ -61,7 +62,7 @@ $env:BRIDGE_AGENCY_CREDENTIALS = '{"agency-alpha":{"key":"replace-with-a-unique-
 python main.py
 ```
 
-The API listens on `http://127.0.0.1:8000`. Interactive API documentation is available at `/docs`; health status is available at `/health`.
+The API listens on `http://127.0.0.1:8000`. Interactive API documentation is available at `/docs`. `/health` checks process liveness, while `/ready` checks that the configured SQLite database can be queried.
 
 ## API usage
 
@@ -86,13 +87,14 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/reports" -Headers $headers
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/health` | Public service health check |
+| GET | `/health` | Public liveness check that does not depend on the database |
+| GET | `/ready` | Public readiness check; returns `503` when the database is unavailable |
 | POST | `/api/v1/reports` | Create a report for an explicit set of agencies |
 | GET | `/api/v1/reports` | List reports visible to the authenticated agency |
 | GET | `/api/v1/reports/{report_id}` | Retrieve one report if scope and clearance allow |
-| GET | `/api/v1/audit` | Read audit events; requires `SECRET` clearance |
+| GET | `/api/v1/audit` | Read the authenticated agency's audit events; requires `SECRET` clearance |
 
-A report is visible only when the requesting agency is listed in `allowed_agencies` and its clearance is at least the report classification. Visibility is applied before the list limit, so inaccessible newer records cannot displace older visible records. A denied or unknown report read returns `404` to reduce resource-existence disclosure.
+A report is visible only when the requesting agency is listed in `allowed_agencies` and its clearance is at least the report classification. Visibility is applied before the list limit, so inaccessible newer records cannot displace older visible records. A denied or unknown report read returns `404` to reduce resource-existence disclosure. Audit reads require `SECRET` clearance and return only events belonging to the authenticated agency; clearance does not grant visibility into another agency's audit trail. A report and its successful creation audit event are committed in one database transaction.
 
 ## Configuration
 
@@ -102,17 +104,17 @@ A report is visible only when the requesting agency is listed in `allowed_agenci
 | `BRIDGE_MAX_REQUEST_BYTES` | `32768` | Maximum HTTP request-body size, from 1 KiB to 10 MiB |
 | `BRIDGE_AGENCY_CREDENTIALS` | Empty | JSON object mapping agency IDs to `{ "key", "clearance" }` |
 
-The service refuses unknown agency credentials and keys shorter than 24 characters. Configure credentials through a secrets manager in production. Never commit `.env` or real credentials. Request bodies exceeding the configured size limit receive `413`; the middleware checks both the declared content length and actual streamed bytes.
+The service validates the credential JSON at startup. Agency identifiers must contain 1-80 letters, digits, dots, underscores, colons, or hyphens. Up to 100 agencies are accepted; each credential object must contain exactly `key` and `clearance`. Keys must be at least 24 characters and must not have surrounding whitespace. Clearances must be `RESTRICTED`, `CONFIDENTIAL`, or `SECRET`. The credential JSON is limited to 64 KiB. Configure credentials through a secrets manager in production. Never commit `.env` or real credentials. Request bodies exceeding the configured size limit receive `413`; the middleware checks both the declared content length and actual streamed bytes.
 
 ## Architecture
 
 - `main.py`: Uvicorn entry point.
-- `src/bridge/api.py`: FastAPI routes and application factory.
-- `src/bridge/config.py`: environment configuration and credential parsing.
+- `src/bridge/api.py`: FastAPI routes, liveness/readiness checks, and application factory.
+- `src/bridge/config.py`: strict environment configuration and agency-credential validation.
 - `src/bridge/middleware.py`: bounded HTTP request-body handling.
 - `src/bridge/security.py`: agency authentication and classification policy.
 - `src/bridge/schemas.py`: request and response validation.
-- `src/bridge/store.py`: SQLite persistence, policy-filtered report listing, and audit events.
+- `src/bridge/store.py`: SQLite persistence, policy-filtered report listing, atomic report/audit writes, and agency-scoped audit reads.
 - `tests/`: API and policy regression tests.
 
 ## Tests and quality checks
@@ -121,11 +123,13 @@ Run the same checks used by GitHub Actions:
 
 ```bash
 python -m ruff check .
+pip-audit
+bandit -r src --severity-level medium --confidence-level medium
 python -m pytest
 python -m build
 ```
 
-The test suite covers health, report creation, authorized and unauthorized access, classification enforcement, missing and invalid credentials, request validation, sharing-scope validation, audit access, filtered pagination, bounded request bodies, and bounded list limits. GitHub Actions also starts Uvicorn and checks the live `/health` endpoint on each supported Python version.
+The test suite covers liveness and database readiness, report creation, atomic creation auditing, authorized and unauthorized access, agency-scoped audit visibility, classification enforcement, missing and malformed credentials, request validation, sharing-scope validation, filtered pagination, bounded request bodies, and bounded list limits. GitHub Actions also audits installed dependencies for known published vulnerabilities, scans application source with Bandit, starts Uvicorn, checks `/health` and `/ready` over HTTP, and builds the source and wheel distributions on each supported Python version.
 
 ## Deployment guidance
 
@@ -140,6 +144,7 @@ No cloud deployment is configured by this repository. No paid services or extern
 - **404 on report retrieval:** The report may not exist, may not be shared with the agency, or may exceed its clearance.
 - **413 Request Entity Too Large:** Increase `BRIDGE_MAX_REQUEST_BYTES` within the documented 1 KiB to 10 MiB range, or reduce the request body.
 - **422 Unprocessable Entity:** Check required fields, length limits, classification values, duplicate agency IDs, and unknown fields.
+- **503 Database unavailable:** Check the configured SQLite path and directory permissions; `/ready` verifies database access.
 - **Database cannot be opened:** Confirm the process can write to the parent directory configured by `BRIDGE_DATABASE_PATH`.
 - **No credentials configured:** Set `BRIDGE_AGENCY_CREDENTIALS` before using `/api/v1` endpoints.
 
